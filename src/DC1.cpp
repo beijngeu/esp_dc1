@@ -59,7 +59,7 @@ void DC1::init()
     }
     energyInit();
 
-    Schedule::read();
+    Dc1Sched::read();
 }
 
 bool DC1::moduleLed()
@@ -94,7 +94,7 @@ void DC1::loop()
         energyUpdate();
     }
 
-    Schedule::loop();
+    Dc1Sched::loop();
 }
 
 void DC1::perSecondDo()
@@ -124,7 +124,7 @@ void DC1::resetConfig()
     config.report_interval = 60;
     config.energy_max_power = 2300;
 
-    Schedule::reset();
+    Dc1Sched::reset();
 }
 
 void DC1::saveConfig(bool isEverySecond)
@@ -376,7 +376,7 @@ void DC1::httpHtml(ESP8266WebServer *server)
             strcpy_P(title, PSTR("总开关"));
         else
             snprintf_P(title, sizeof(title), PSTR("开关%d"), ch);
-        String txt = Schedule::text(ch);
+        String txt = Dc1Sched::text(ch);
         snprintf_P(tmpData, sizeof(tmpData),
                    PSTR("<tr><td>%s</td><td><input type='text' name='s%d' value='%s' placeholder='如 07:00 on, 23:00 off' style='width:100%%;box-sizing:border-box'></td></tr>"),
                    title, ch, txt.c_str());
@@ -384,7 +384,7 @@ void DC1::httpHtml(ESP8266WebServer *server)
     }
 
     {
-        String nows = Schedule::nowString();
+        String nows = Dc1Sched::nowString();
         snprintf_P(tmpData, sizeof(tmpData),
                    PSTR("<tr><td colspan='2' style='text-align:left;line-height:1.7'>"
                         "格式：时:分 + 空格 + 开/关（或 on/off），多条用逗号分隔，可带星期。<br>"
@@ -474,8 +474,8 @@ void DC1::httpSched(ESP8266WebServer *server)
 {
     if (server->hasArg(F("c")))
     {
-        Schedule::reset();
-        Schedule::save();
+        Dc1Sched::reset();
+        Dc1Sched::save();
         server->send_P(200, PSTR("application/json"), PSTR("{\"code\":1,\"msg\":\"已清空所有定时。\"}"));
         return;
     }
@@ -484,12 +484,12 @@ void DC1::httpSched(ESP8266WebServer *server)
     for (uint8_t ch = 0; ch < channels; ch++)
     {
         char name[4] = {'s', (char)('0' + ch), 0, 0};
-        if (!Schedule::setText(ch, server->arg(name)))
+        if (!Dc1Sched::setText(ch, server->arg(name)))
         {
             ok = false;
         }
     }
-    Schedule::save();
+    Dc1Sched::save();
 
     if (ok)
         server->send_P(200, PSTR("application/json"), PSTR("{\"code\":1,\"msg\":\"定时已保存。\"}"));

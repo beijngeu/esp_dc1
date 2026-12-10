@@ -1,7 +1,7 @@
-// Schedule.h
+// Dc1Sched.h
 // DC1 定时开关（每天固定时间，按星期勾选），配置单独存在 EEPROM 扇区偏移 2048 处
-#ifndef _SCHEDULE_h
-#define _SCHEDULE_h
+#ifndef _DC1SCHED_h
+#define _DC1SCHED_h
 
 #include <Arduino.h>
 
@@ -19,7 +19,7 @@ struct SchedItem
     uint8_t weekdays; // bit0=周一 … bit6=周日，0 或 0x7F 视为每天
 };
 
-class Schedule
+class Dc1Sched
 {
 private:
     static uint32_t lastKey;

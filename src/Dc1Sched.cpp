@@ -1,5 +1,6 @@
+#include <c_types.h>
 #include <spi_flash.h>
-#include "Schedule.h"
+#include "Dc1Sched.h"
 #include "Config.h"
 #include "Rtc.h"
 #include "Debug.h"
@@ -21,52 +22,52 @@ struct SchedBlob
     SchedItem list[SCHED_MAX];
 };
 
-SchedItem Schedule::items[SCHED_MAX];
-uint8_t Schedule::count = 0;
-uint32_t Schedule::lastKey = 0xFFFFFFFF;
+SchedItem Dc1Sched::items[SCHED_MAX];
+uint8_t Dc1Sched::count = 0;
+uint32_t Dc1Sched::lastKey = 0xFFFFFFFF;
 
 #pragma region 存储
 
-void Schedule::reset()
+void Dc1Sched::reset()
 {
     memset(items, 0, sizeof(items));
     count = 0;
     lastKey = 0xFFFFFFFF;
 }
 
-void Schedule::read()
+void Dc1Sched::read()
 {
     SchedBlob blob;
     if (spi_flash_read(EEPROM_PHYS_ADDR + SCHED_OFFSET, (uint32_t *)&blob, sizeof(SchedBlob)) != SPI_FLASH_RESULT_OK)
     {
         reset();
-        Debug::AddError(PSTR("Schedule::read flash error"));
+        Debug::AddError(PSTR("Dc1Sched::read flash error"));
         return;
     }
     if (blob.magic != SCHED_MAGIC || blob.count > SCHED_MAX ||
         blob.crc != Config::crc16((uint8_t *)blob.list, sizeof(blob.list)))
     {
         reset();
-        Debug::AddInfo(PSTR("Schedule::read empty"));
+        Debug::AddInfo(PSTR("Dc1Sched::read empty"));
         return;
     }
     count = blob.count;
     memcpy(items, blob.list, sizeof(items));
-    Debug::AddInfo(PSTR("Schedule::read count %d"), count);
+    Debug::AddInfo(PSTR("Dc1Sched::read count %d"), count);
 }
 
-void Schedule::save()
+void Dc1Sched::save()
 {
     uint8_t *sector = (uint8_t *)malloc(SPI_FLASH_SEC_SIZE);
     if (!sector)
     {
-        Debug::AddError(PSTR("Schedule::save malloc error"));
+        Debug::AddError(PSTR("Dc1Sched::save malloc error"));
         return;
     }
     if (spi_flash_read(EEPROM_PHYS_ADDR, (uint32_t *)sector, SPI_FLASH_SEC_SIZE) != SPI_FLASH_RESULT_OK)
     {
         free(sector);
-        Debug::AddError(PSTR("Schedule::save read error"));
+        Debug::AddError(PSTR("Dc1Sched::save read error"));
         return;
     }
 
@@ -80,17 +81,17 @@ void Schedule::save()
     if (spi_flash_erase_sector(EEPROM_PHYS_ADDR / SPI_FLASH_SEC_SIZE) != SPI_FLASH_RESULT_OK)
     {
         free(sector);
-        Debug::AddError(PSTR("Schedule::save erase error"));
+        Debug::AddError(PSTR("Dc1Sched::save erase error"));
         return;
     }
     if (spi_flash_write(EEPROM_PHYS_ADDR, (uint32_t *)sector, SPI_FLASH_SEC_SIZE) != SPI_FLASH_RESULT_OK)
     {
         free(sector);
-        Debug::AddError(PSTR("Schedule::save write error"));
+        Debug::AddError(PSTR("Dc1Sched::save write error"));
         return;
     }
     free(sector);
-    Debug::AddInfo(PSTR("Schedule::save count %d"), count);
+    Debug::AddInfo(PSTR("Dc1Sched::save count %d"), count);
 }
 #pragma endregion
 
@@ -233,7 +234,7 @@ static bool parseItem(const char *s, uint8_t ch, SchedItem &it)
     return true;
 }
 
-bool Schedule::setText(uint8_t ch, const String &text)
+bool Dc1Sched::setText(uint8_t ch, const String &text)
 {
     SchedItem tmp[SCHED_PER_CH];
     uint8_t n = 0;
@@ -289,7 +290,7 @@ bool Schedule::setText(uint8_t ch, const String &text)
     return ok;
 }
 
-void Schedule::clearChannel(uint8_t ch)
+void Dc1Sched::clearChannel(uint8_t ch)
 {
     uint8_t w = 0;
     for (uint8_t i = 0; i < count; i++)
@@ -304,7 +305,7 @@ void Schedule::clearChannel(uint8_t ch)
     count = w;
 }
 
-uint8_t Schedule::countOf(uint8_t ch)
+uint8_t Dc1Sched::countOf(uint8_t ch)
 {
     uint8_t n = 0;
     for (uint8_t i = 0; i < count; i++)
@@ -313,7 +314,7 @@ uint8_t Schedule::countOf(uint8_t ch)
     return n;
 }
 
-String Schedule::text(uint8_t ch)
+String Dc1Sched::text(uint8_t ch)
 {
     String out;
     for (uint8_t i = 0; i < count; i++)
@@ -345,7 +346,7 @@ String Schedule::text(uint8_t ch)
 
 #pragma region 执行
 
-String Schedule::nowString()
+String Dc1Sched::nowString()
 {
     if (Rtc::utcTime == 0)
         return String();
@@ -356,7 +357,7 @@ String Schedule::nowString()
     return String(buf);
 }
 
-void Schedule::loop()
+void Dc1Sched::loop()
 {
     if (count == 0 || Rtc::utcTime == 0)
         return;
@@ -383,7 +384,7 @@ void Schedule::loop()
             continue;
         if (!module)
             continue;
-        Debug::AddInfo(PSTR("Schedule: ch%d %02d:%02d %s"), it->ch + 1, it->hour, it->minute, it->on ? "on" : "off");
+        Debug::AddInfo(PSTR("Dc1Sched: ch%d %02d:%02d %s"), it->ch + 1, it->hour, it->minute, it->on ? "on" : "off");
         ((DC1 *)module)->switchRelay(it->ch, it->on != 0);
     }
 }

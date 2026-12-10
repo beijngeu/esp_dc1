@@ -6,7 +6,7 @@
 #include "Module.h"
 #include "CAT9554.h"
 #include "CSE7766.h"
-#include "Schedule.h"
+#include "Dc1Sched.h"
 
 #define MODULE_CFG_VERSION 1002 //1001 - 1500
 
