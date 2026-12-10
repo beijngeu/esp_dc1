@@ -80,7 +80,7 @@ public:
     void init();
     String getModuleName() { return F("dc1"); }
     String getModuleCNName() { return F("DC1插线板"); }
-    String getModuleVersion() { return F("2020.07.11.2000"); }
+    String getModuleVersion() { return F("2020.07.12.1"); }
     String getModuleAuthor() { return F("情留メ蚊子"); }
     bool moduleLed();
 
