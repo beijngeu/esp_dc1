@@ -1,4 +1,5 @@
 // HomeKit.cpp
+#ifdef USE_HOMEKIT
 // DC1 的 HomeKit 适配层（C++ 侧）
 // 配件表在 homekit_accessory.c 中定义，本文件负责与 DC1 模块对接
 
@@ -78,3 +79,5 @@ void homekit_html(ESP8266WebServer *server)
     server->sendContent_P(PSTR(
         "<tr><td>HomeKit</td><td><a href='/homekit'>配对码 123-45-678</a></td></tr>"));
 }
+
+#endif // USE_HOMEKIT

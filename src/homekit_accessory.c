@@ -1,3 +1,4 @@
+#ifdef USE_HOMEKIT
 /*
  * homekit_accessory.c
  * DC1 的 HomeKit 配件定义（HAP）
@@ -97,3 +98,5 @@ homekit_server_config_t hk_config = {
     .password = "123-45-678",
     .setupId = "DC1H",
 };
+
+#endif // USE_HOMEKIT
