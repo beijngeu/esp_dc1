@@ -31,7 +31,7 @@ jobs:
 
       - name: Build all homekit flavors
         run: |
-          pio run -e dc1-homekit -e dc1-homekit-2m -e dc1-homekit-lite
+          pio run -e dc1-homekit -e dc1-homekit-2m
 
       - name: Show output
         if: always()
@@ -60,7 +60,6 @@ jobs:
             - 关闭 web 重定向（captive portal 劫持）
             - 配对码 123-45-678
 
-            dc1-homekit.bin      1MB 布局，561KB，需 TTL 刷入
-            dc1-homekit-2m.bin   2MB 布局，可用空间大，需 TTL 首次刷入，之后可网页 OTA
-            dc1-homekit-lite.bin 关 MQTT 精简版，体积最小，可尝试网页直接 OTA
+            dc1-homekit.bin      1MB 布局（约 561KB），TTL 刷入
+            dc1-homekit-2m.bin   2MB 布局（约 561KB，程序区 2MB），TTL 首次刷入后可用网页 OTA
           files: output/*.bin
