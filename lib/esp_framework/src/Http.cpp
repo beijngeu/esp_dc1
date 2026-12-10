@@ -882,6 +882,10 @@ void Http::loop()
 
 bool Http::captivePortal()
 {
+#ifdef DISABLE_CAPTIVE_PORTAL
+    // 关闭 web 重定向：不再把外部域名请求劫持到本机
+    return false;
+#endif
     if (!Wifi::isIp(server->hostHeader()))
     {
         //Debug::AddInfo(PSTR("Request redirected to captive portal"));
