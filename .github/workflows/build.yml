@@ -31,7 +31,7 @@ jobs:
 
       - name: Build all homekit flavors
         run: |
-          pio run -e dc1-homekit -e dc1-homekit-2m
+          pio run -e dc1-homekit -e dc1-homekit-2m -e dc1-2m
 
       - name: Show output
         if: always()
@@ -61,5 +61,6 @@ jobs:
             - 配对码 123-45-678
 
             dc1-homekit.bin      1MB 布局（约 561KB），TTL 刷入
-            dc1-homekit-2m.bin   2MB 布局（约 561KB，程序区 2MB），TTL 首次刷入后可用网页 OTA
+            dc1-homekit-2m.bin   2MB 布局 HomeKit 版（约 561KB），可用网页 OTA
+            dc1-2m.bin           2MB 布局对照版，不含 HomeKit
           files: output/*.bin
