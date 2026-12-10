@@ -29,24 +29,23 @@ jobs:
           pip install -U platformio
           pio --version
 
-      - name: Build dc1-homekit
+      - name: Build all homekit flavors
         run: |
-          pio run -e dc1-homekit
+          pio run -e dc1-homekit -e dc1-homekit-2m -e dc1-homekit-lite
 
       - name: Show output
         if: always()
         run: |
           echo "----- output/ -----"
           ls -lh output/ 2>/dev/null || true
-          echo "----- build dir -----"
-          ls -lh .pio/build/dc1-homekit/*.bin 2>/dev/null || true
+          for f in output/*.bin; do echo "$f  $(stat -c%s "$f") bytes"; done 2>/dev/null || true
 
       - name: Upload artifact
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: dc1-homekit
-          path: output/dc1-homekit.bin
+          name: dc1-homekit-firmwares
+          path: output/*.bin
           if-no-files-found: error
 
       - name: Publish release
@@ -56,8 +55,12 @@ jobs:
           tag_name: dc1-homekit-${{ github.run_number }}
           name: dc1-homekit-${{ github.run_number }}
           body: |
-            DC1 排插 HomeKit 固件
+            DC1 排插 HomeKit 固件（3 个版本）
             - 4 路开关（总开关 / 插口1 / 插口2 / USB）
             - 关闭 web 重定向（captive portal 劫持）
             - 配对码 123-45-678
-          files: output/dc1-homekit.bin
+
+            dc1-homekit.bin      1MB 布局，561KB，需 TTL 刷入
+            dc1-homekit-2m.bin   2MB 布局，可用空间大，需 TTL 首次刷入，之后可网页 OTA
+            dc1-homekit-lite.bin 关 MQTT 精简版，体积最小，可尝试网页直接 OTA
+          files: output/*.bin
