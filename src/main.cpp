@@ -7,7 +7,7 @@
 #include "DC1.h"
 
 #ifdef USE_HOMEKIT
-#include "homekit.h"
+#include "HomeKit.h"
 #endif
 
 void setup()
