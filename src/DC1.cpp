@@ -58,6 +58,8 @@ void DC1::init()
         }
     }
     energyInit();
+
+    Schedule::read();
 }
 
 bool DC1::moduleLed()
@@ -91,6 +93,8 @@ void DC1::loop()
         bitClear(operationFlag, 0);
         energyUpdate();
     }
+
+    Schedule::loop();
 }
 
 void DC1::perSecondDo()
@@ -119,6 +123,8 @@ void DC1::resetConfig()
     config.energy_power_delta = 10;
     config.report_interval = 60;
     config.energy_max_power = 2300;
+
+    Schedule::reset();
 }
 
 void DC1::saveConfig(bool isEverySecond)
@@ -255,6 +261,7 @@ void DC1::httpAdd(ESP8266WebServer *server)
     server->on(F("/dc1_do"), std::bind(&DC1::httpDo, this, server));
     server->on(F("/dc1_setting"), std::bind(&DC1::httpSetting, this, server));
     server->on(F("/ha"), std::bind(&DC1::httpHa, this, server));
+    server->on(F("/dc1_sched"), std::bind(&DC1::httpSched, this, server));
 #ifdef USE_HOMEKIT
     server->on(F("/homekit"), std::bind(&homekit_http, server));
 #endif
@@ -357,6 +364,42 @@ void DC1::httpHtml(ESP8266WebServer *server)
              "<button type='button' class='btn-danger' style='margin-top:10px' onclick=\"javascript:if(confirm('确定要重置用电量？')){ajaxPost('/dc1_setting', 'c=1');}\">重置用电量</button></td></tr>"
              "</tbody></table></form>"));
 
+    // ===== 定时开关 =====
+    server->sendContent_P(
+        PSTR("<form method='post' action='/dc1_sched' onsubmit='postform(this);return false'>"
+             "<table class='gridtable'><thead><tr><th colspan='2'>定时开关（每天固定时间）</th></tr></thead><tbody>"));
+
+    for (uint8_t ch = 0; ch < channels; ch++)
+    {
+        char title[12];
+        if (ch == 0)
+            strcpy_P(title, PSTR("总开关"));
+        else
+            snprintf_P(title, sizeof(title), PSTR("开关%d"), ch);
+        String txt = Schedule::text(ch);
+        snprintf_P(tmpData, sizeof(tmpData),
+                   PSTR("<tr><td>%s</td><td><input type='text' name='s%d' value='%s' placeholder='如 07:00 on, 23:00 off' style='width:100%%;box-sizing:border-box'></td></tr>"),
+                   title, ch, txt.c_str());
+        server->sendContent_P(tmpData);
+    }
+
+    {
+        String nows = Schedule::nowString();
+        snprintf_P(tmpData, sizeof(tmpData),
+                   PSTR("<tr><td colspan='2' style='text-align:left;line-height:1.7'>"
+                        "格式：时:分 + 空格 + 开/关（或 on/off），多条用逗号分隔，可带星期。<br>"
+                        "例：07:00 on, 23:00 off　　07:00 on 1-5（周一到周五）　　18:30 开 6,7（周末）<br>"
+                        "星期 1=周一 … 7=周日，写 12345 或 1-5，不写表示每天。<br>"
+                        "当前时间：%s</td></tr>"),
+                   nows.length() ? nows.c_str() : "未对时（连上网络自动校时，未对时定时不执行）");
+        server->sendContent_P(tmpData);
+    }
+
+    server->sendContent_P(
+        PSTR("<tr><td colspan='2'><button type='submit' class='btn-info'>保存定时</button>&nbsp;&nbsp;&nbsp;"
+             "<button type='button' class='btn-danger' onclick=\"javascript:if(confirm('确定清空所有定时？')){ajaxPost('/dc1_sched', 'c=1');}\">清空定时</button>"
+             "</td></tr></tbody></table></form>"));
+
 #ifdef USE_HOMEKIT
     homekit_html(server);
 #endif
@@ -425,6 +468,33 @@ void DC1::httpSetting(ESP8266WebServer *server)
 
     Config::saveConfig();
     server->send_P(200, PSTR("application/json"), PSTR("{\"code\":1,\"msg\":\"已经设置成功。\"}"));
+}
+
+void DC1::httpSched(ESP8266WebServer *server)
+{
+    if (server->hasArg(F("c")))
+    {
+        Schedule::reset();
+        Schedule::save();
+        server->send_P(200, PSTR("application/json"), PSTR("{\"code\":1,\"msg\":\"已清空所有定时。\"}"));
+        return;
+    }
+
+    bool ok = true;
+    for (uint8_t ch = 0; ch < channels; ch++)
+    {
+        char name[4] = {'s', (char)('0' + ch), 0, 0};
+        if (!Schedule::setText(ch, server->arg(name)))
+        {
+            ok = false;
+        }
+    }
+    Schedule::save();
+
+    if (ok)
+        server->send_P(200, PSTR("application/json"), PSTR("{\"code\":1,\"msg\":\"定时已保存。\"}"));
+    else
+        server->send_P(200, PSTR("application/json"), PSTR("{\"code\":1,\"msg\":\"已保存，格式错误的条目被忽略。\"}"));
 }
 
 void DC1::httpHa(ESP8266WebServer *server)

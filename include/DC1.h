@@ -6,6 +6,7 @@
 #include "Module.h"
 #include "CAT9554.h"
 #include "CSE7766.h"
+#include "Schedule.h"
 
 #define MODULE_CFG_VERSION 1002 //1001 - 1500
 
@@ -63,6 +64,7 @@ private:
     void httpDo(ESP8266WebServer *server);
     void httpSetting(ESP8266WebServer *server);
     void httpHa(ESP8266WebServer *server);
+    void httpSched(ESP8266WebServer *server);
 
     void logoLed();
 
