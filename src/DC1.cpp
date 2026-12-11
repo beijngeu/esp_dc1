@@ -1,4 +1,5 @@
 
+#include <Wire.h>
 #include "DC1.h"
 #include "Rtc.h"
 #include "Util.h"
