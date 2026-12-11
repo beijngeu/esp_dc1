@@ -1,65 +1,181 @@
-#include <Wire.h>
 #include "CAT9554.h"
 
 bool CAT9554::updateGpio = false;
 
 uint32_t i2c_buffer = 0;
+
+// ===================================================================
+// 软件模拟 I2C（bit-bang），不依赖硬件 TWI 控制器
+// SDA 开漏：拉低 = OUTPUT+LOW，释放 = INPUT_PULLUP
+// SCL 推挽：CAT9554 不做时钟拉伸，主机可直接推挽驱动
+// ===================================================================
+static uint8_t _i2cSda = 3;
+static uint8_t _i2cScl = 12;
+
+static inline void i2cSdaLow() { pinMode(_i2cSda, OUTPUT); digitalWrite(_i2cSda, LOW); }
+static inline void i2cSdaRelease() { pinMode(_i2cSda, INPUT_PULLUP); }
+static inline void i2cSclLow() { pinMode(_i2cScl, OUTPUT); digitalWrite(_i2cScl, LOW); }
+static inline void i2cSclHigh() { pinMode(_i2cScl, OUTPUT); digitalWrite(_i2cScl, HIGH); }
+static inline void i2cWait() { delayMicroseconds(4); } // 半周期 ~5us，约 100kHz
+
+static void i2cStart()
+{
+    i2cSdaRelease();
+    i2cSclHigh();
+    i2cWait();
+    i2cSdaLow();
+    i2cWait();
+    i2cSclLow();
+    i2cWait();
+}
+
+static void i2cStop()
+{
+    i2cSdaLow();
+    i2cWait();
+    i2cSclHigh();
+    i2cWait();
+    i2cSdaRelease();
+    i2cWait();
+}
+
+static bool i2cWriteByte(uint8_t b)
+{
+    for (uint8_t i = 0; i < 8; i++)
+    {
+        if (b & 0x80)
+            i2cSdaRelease();
+        else
+            i2cSdaLow();
+        b <<= 1;
+        i2cWait();
+        i2cSclHigh();
+        i2cWait();
+        i2cSclLow();
+        i2cWait();
+    }
+    i2cSdaRelease(); // 第 9 个时钟读 ACK
+    i2cWait();
+    i2cSclHigh();
+    i2cWait();
+    bool ack = (digitalRead(_i2cSda) == LOW);
+    i2cSclLow();
+    i2cWait();
+    return ack;
+}
+
+static uint8_t i2cReadByte(bool ack)
+{
+    uint8_t v = 0;
+    i2cSdaRelease();
+    for (uint8_t i = 0; i < 8; i++)
+    {
+        i2cWait();
+        i2cSclHigh();
+        i2cWait();
+        v <<= 1;
+        if (digitalRead(_i2cSda))
+            v |= 1;
+        i2cSclLow();
+        i2cWait();
+    }
+    if (ack)
+        i2cSdaLow();
+    else
+        i2cSdaRelease();
+    i2cWait();
+    i2cSclHigh();
+    i2cWait();
+    i2cSclLow();
+    i2cWait();
+    i2cSdaRelease();
+    return v;
+}
+
 bool I2cValidRead(uint8_t addr, uint8_t reg, uint8_t size)
 {
     uint8_t retry = I2C_RETRY_COUNTER;
-    bool status = false;
-
     i2c_buffer = 0;
-    while (!status && retry)
+    while (retry--)
     {
-        if (retry != I2C_RETRY_COUNTER)
+        i2cStart();
+        if (!i2cWriteByte(addr << 1) || !i2cWriteByte(reg))
         {
-            delayMicroseconds(10 * 1000);
+            i2cStop();
+            delayMicroseconds(200);
+            continue;
         }
-        Wire.beginTransmission(addr); // start transmission to device
-        Wire.write(reg);              // sends register address to read from
-        if (0 == Wire.endTransmission(false))
-        {                                           // Try to become I2C Master, send data and collect bytes, keep master status for next request...
-            Wire.requestFrom((int)addr, (int)size); // send data n-bytes read
-            if (Wire.available() == size)
-            {
-                for (uint32_t i = 0; i < size; i++)
-                {
-                    i2c_buffer = i2c_buffer << 8 | Wire.read(); // receive DATA
-                }
-                status = true;
-            }
+        i2cStart();
+        if (!i2cWriteByte((uint8_t)((addr << 1) | 1)))
+        {
+            i2cStop();
+            delayMicroseconds(200);
+            continue;
         }
-        retry--;
+        i2c_buffer = 0;
+        for (uint8_t i = 0; i < size; i++)
+        {
+            i2c_buffer = (i2c_buffer << 8) | i2cReadByte(i + 1 < size);
+        }
+        i2cStop();
+        return true;
     }
-    return status;
+    return false;
 }
 
 bool I2cWrite(uint8_t addr, uint8_t reg, uint32_t val, uint8_t size)
 {
-    uint8_t x = I2C_RETRY_COUNTER;
-    do
+    uint8_t retry = I2C_RETRY_COUNTER;
+    while (retry--)
     {
-        if (x != I2C_RETRY_COUNTER)
+        i2cStart();
+        if (!i2cWriteByte(addr << 1) || !i2cWriteByte(reg))
         {
-            delayMicroseconds(10 * 1000);
+            i2cStop();
+            delayMicroseconds(200);
+            continue;
         }
-        Wire.beginTransmission((uint8_t)addr); // start transmission to device
-        Wire.write(reg);                       // sends register address to write to
-        uint8_t bytes = size;
-        while (bytes--)
+        bool ok = true;
+        for (uint8_t i = size; i > 0; i--)
         {
-            Wire.write((val >> (8 * bytes)) & 0xFF); // write data
+            if (!i2cWriteByte((uint8_t)((val >> (8 * (i - 1))) & 0xFF)))
+            {
+                ok = false;
+                break;
+            }
         }
-        x--;
-    } while (Wire.endTransmission(true) != 0 && x != 0); // end transmission
-    return (x);
+        i2cStop();
+        if (ok)
+            return true;
+        delayMicroseconds(200);
+    }
+    return false;
+}
+
+// 诊断用：扫描总线，返回应答地址个数
+uint8_t I2cScanBus(uint8_t *found, uint8_t max)
+{
+    uint8_t n = 0;
+    for (uint8_t a = 0x08; a < 0x78 && n < max; a++)
+    {
+        i2cStart();
+        bool ok = i2cWriteByte((uint8_t)(a << 1));
+        i2cStop();
+        if (ok)
+            found[n++] = a;
+        delayMicroseconds(200);
+    }
+    return n;
 }
 
 CAT9554::CAT9554(uint8_t sda, uint8_t scl, uint16_t frequency)
 {
-    Wire.begin(sda, scl);
-    Wire.setClock(frequency);
+    _i2cSda = sda;
+    _i2cScl = scl;
+    (void)frequency;
+    i2cSdaRelease();
+    i2cSclHigh();
+    delay(2);
 }
 
 bool CAT9554::readByte(uint8_t reg, uint8_t *data)

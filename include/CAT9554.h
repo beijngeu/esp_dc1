@@ -20,6 +20,8 @@ enum CAT9554Commands
 #define CAT9554_ADDRESS 0x20
 #define I2C_RETRY_COUNTER 5
 
+uint8_t I2cScanBus(uint8_t *found, uint8_t max);
+
 class CAT9554
 {
 protected:

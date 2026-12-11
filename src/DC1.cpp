@@ -1,5 +1,4 @@
 
-#include <Wire.h>
 #include "DC1.h"
 #include "Rtc.h"
 #include "Util.h"
@@ -42,7 +41,7 @@ void DC1::i2cBusRecover()
     delayMicroseconds(20);
     digitalWrite(CAT9554_SCL_PIN, HIGH);
     delayMicroseconds(20);
-    digitalWrite(CAT9554_SDA_PIN, HIGH);
+    pinMode(CAT9554_SDA_PIN, INPUT_PULLUP); // 释放 SDA
     delayMicroseconds(20);
 
     if (busy)
@@ -50,30 +49,16 @@ void DC1::i2cBusRecover()
 }
 #pragma endregion
 
-// 诊断：扫描 0x08-0x77 全部 I2C 地址，两种速率各扫一遍
+// 诊断：用软件 I2C 扫描 0x08-0x77
 void DC1::i2cScan()
 {
-    Debug::AddInfo(PSTR("I2C scan: SDA(GPIO%d)=%d SCL(GPIO%d)=%d"), CAT9554_SDA_PIN, digitalRead(CAT9554_SDA_PIN), CAT9554_SCL_PIN, digitalRead(CAT9554_SCL_PIN));
-    Wire.begin(CAT9554_SDA_PIN, CAT9554_SCL_PIN);
-
-    const uint32_t speeds[2] = {100000, 20000};
-    for (uint8_t s = 0; s < 2; s++)
+    uint8_t found[16];
+    uint8_t n = I2cScanBus(found, sizeof(found));
+    Debug::AddInfo(PSTR("I2C scan(soft): SDA(GPIO%d)=%d SCL(GPIO%d)=%d, %d device(s)"),
+                   CAT9554_SDA_PIN, digitalRead(CAT9554_SDA_PIN), CAT9554_SCL_PIN, digitalRead(CAT9554_SCL_PIN), n);
+    for (uint8_t i = 0; i < n; i++)
     {
-        Wire.setClock(speeds[s]);
-        delay(5);
-        uint8_t found = 0;
-        for (uint8_t addr = 0x08; addr < 0x78; addr++)
-        {
-            Wire.beginTransmission(addr);
-            if (Wire.endTransmission() == 0)
-            {
-                Debug::AddInfo(PSTR("  I2C ACK: 0x%02X @%luHz"), addr, (unsigned long)speeds[s]);
-                found++;
-            }
-        }
-        Debug::AddInfo(PSTR("I2C scan @%luHz done, %d device(s)"), (unsigned long)speeds[s], found);
-        if (found)
-            break;
+        Debug::AddInfo(PSTR("  I2C ACK: 0x%02X"), found[i]);
     }
 }
 
@@ -688,8 +673,6 @@ void DC1::switchRelay(uint8_t ch, bool isOn, bool isSave)
     {
         Debug::AddError(PSTR("CAT9554 digitalWrite Error"));
         i2cBusRecover();
-        Wire.begin(CAT9554_SDA_PIN, CAT9554_SCL_PIN);
-        Wire.setClock(20000);
         if (!cat9554->digitalWrite(relGPIO[ch], isOn ? HIGH : LOW))
         {
             Debug::AddError(PSTR("CAT9554 digitalWrite Error2"));
