@@ -50,10 +50,38 @@ void DC1::i2cBusRecover()
 }
 #pragma endregion
 
+// 诊断：扫描 0x08-0x77 全部 I2C 地址，两种速率各扫一遍
+void DC1::i2cScan()
+{
+    Debug::AddInfo(PSTR("I2C scan: SDA(GPIO%d)=%d SCL(GPIO%d)=%d"), CAT9554_SDA_PIN, digitalRead(CAT9554_SDA_PIN), CAT9554_SCL_PIN, digitalRead(CAT9554_SCL_PIN));
+    Wire.begin(CAT9554_SDA_PIN, CAT9554_SCL_PIN);
+
+    const uint32_t speeds[2] = {100000, 20000};
+    for (uint8_t s = 0; s < 2; s++)
+    {
+        Wire.setClock(speeds[s]);
+        delay(5);
+        uint8_t found = 0;
+        for (uint8_t addr = 0x08; addr < 0x78; addr++)
+        {
+            Wire.beginTransmission(addr);
+            if (Wire.endTransmission() == 0)
+            {
+                Debug::AddInfo(PSTR("  I2C ACK: 0x%02X @%luHz"), addr, (unsigned long)speeds[s]);
+                found++;
+            }
+        }
+        Debug::AddInfo(PSTR("I2C scan @%luHz done, %d device(s)"), (unsigned long)speeds[s], found);
+        if (found)
+            break;
+    }
+}
+
 void DC1::init()
 {
     Led::init(LED_PIN, LOW);
     i2cBusRecover();
+    i2cScan();
     cat9554 = new CAT9554(CAT9554_SDA_PIN, CAT9554_SCL_PIN);
     cat9554->setIrqPin(CAT9554_IRQ_PIN);
     cat9554->setup();
