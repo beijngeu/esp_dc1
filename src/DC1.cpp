@@ -8,9 +8,51 @@
 
 #pragma region 继承
 
+#pragma region I2C 总线恢复
+
+// 若上一次复位（看门狗/软重启）时正好在 I2C 传输中，CAT9554 会把 SDA 拉低不放，
+// 主机之后永远拿不到总线，表现就是全屏 digitalWrite Error。断电才能释放。
+// 这里上电时手动打 9 个 SCL 时钟把从机"踢"完最后一个字节，再补一个 STOP。
+void DC1::i2cBusRecover()
+{
+    pinMode(CAT9554_SDA_PIN, INPUT_PULLUP);
+    pinMode(CAT9554_SCL_PIN, OUTPUT);
+    digitalWrite(CAT9554_SCL_PIN, HIGH);
+    delayMicroseconds(20);
+
+    bool busy = (digitalRead(CAT9554_SDA_PIN) == LOW);
+    if (busy)
+    {
+        Debug::AddError(PSTR("I2C bus stuck, recovering"));
+        for (uint8_t i = 0; i < 9; i++)
+        {
+            digitalWrite(CAT9554_SCL_PIN, LOW);
+            delayMicroseconds(20);
+            digitalWrite(CAT9554_SCL_PIN, HIGH);
+            delayMicroseconds(20);
+            if (digitalRead(CAT9554_SDA_PIN) == HIGH)
+                break;
+        }
+    }
+
+    // 补一个 STOP：SDA 低 → SCL 高 → SDA 高
+    pinMode(CAT9554_SDA_PIN, OUTPUT);
+    digitalWrite(CAT9554_SDA_PIN, LOW);
+    delayMicroseconds(20);
+    digitalWrite(CAT9554_SCL_PIN, HIGH);
+    delayMicroseconds(20);
+    digitalWrite(CAT9554_SDA_PIN, HIGH);
+    delayMicroseconds(20);
+
+    if (busy)
+        Debug::AddInfo(PSTR("I2C bus recovered, SDA=%d"), digitalRead(CAT9554_SDA_PIN));
+}
+#pragma endregion
+
 void DC1::init()
 {
     Led::init(LED_PIN, LOW);
+    i2cBusRecover();
     cat9554 = new CAT9554(CAT9554_SDA_PIN, CAT9554_SCL_PIN);
     cat9554->setIrqPin(CAT9554_IRQ_PIN);
     cat9554->setup();
@@ -616,6 +658,9 @@ void DC1::switchRelay(uint8_t ch, bool isOn, bool isSave)
     if (!cat9554->digitalWrite(relGPIO[ch], isOn ? HIGH : LOW))
     {
         Debug::AddError(PSTR("CAT9554 digitalWrite Error"));
+        i2cBusRecover();
+        Wire.begin(CAT9554_SDA_PIN, CAT9554_SCL_PIN);
+        Wire.setClock(20000);
         if (!cat9554->digitalWrite(relGPIO[ch], isOn ? HIGH : LOW))
         {
             Debug::AddError(PSTR("CAT9554 digitalWrite Error2"));
