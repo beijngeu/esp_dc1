@@ -82,7 +82,7 @@ public:
     void init();
     String getModuleName() { return F("dc1"); }
     String getModuleCNName() { return F("DC1插线板"); }
-    String getModuleVersion() { return F("2020.07.13.1-softi2c"); }
+    String getModuleVersion() { return F("2020.07.13.2-softi2c"); }
     String getModuleAuthor() { return F("情留メ蚊子"); }
     bool moduleLed();
 

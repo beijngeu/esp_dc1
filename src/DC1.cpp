@@ -52,13 +52,20 @@ void DC1::i2cBusRecover()
 // 诊断：用软件 I2C 扫描 0x08-0x77
 void DC1::i2cScan()
 {
-    uint8_t found[16];
+    uint8_t found[8];
     uint8_t n = I2cScanBus(found, sizeof(found));
-    Debug::AddInfo(PSTR("I2C scan(soft): SDA(GPIO%d)=%d SCL(GPIO%d)=%d, %d device(s)"),
-                   CAT9554_SDA_PIN, digitalRead(CAT9554_SDA_PIN), CAT9554_SCL_PIN, digitalRead(CAT9554_SCL_PIN), n);
-    for (uint8_t i = 0; i < n; i++)
+    if (n == 1)
     {
-        Debug::AddInfo(PSTR("  I2C ACK: 0x%02X"), found[i]);
+        Debug::AddInfo(PSTR("I2C ok, device at 0x%02X"), found[0]);
+    }
+    else if (n == 0)
+    {
+        Debug::AddError(PSTR("I2C scan: no device (SDA=%d SCL=%d)"),
+                        digitalRead(CAT9554_SDA_PIN), digitalRead(CAT9554_SCL_PIN));
+    }
+    else
+    {
+        Debug::AddInfo(PSTR("I2C scan: %d device(s), first 0x%02X"), n, found[0]);
     }
 }
 

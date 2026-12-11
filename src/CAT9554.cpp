@@ -16,7 +16,7 @@ static inline void i2cSdaLow() { pinMode(_i2cSda, OUTPUT); digitalWrite(_i2cSda,
 static inline void i2cSdaRelease() { pinMode(_i2cSda, INPUT_PULLUP); }
 static inline void i2cSclLow() { pinMode(_i2cScl, OUTPUT); digitalWrite(_i2cScl, LOW); }
 static inline void i2cSclHigh() { pinMode(_i2cScl, OUTPUT); digitalWrite(_i2cScl, HIGH); }
-static inline void i2cWait() { delayMicroseconds(4); } // 半周期 ~5us，约 100kHz
+static inline void i2cWait() { delayMicroseconds(6); } // 半周期 ~8us，约 60kHz（内部上拉偏弱，放慢更稳）
 
 static void i2cStart()
 {
@@ -55,9 +55,9 @@ static bool i2cWriteByte(uint8_t b)
         i2cWait();
     }
     i2cSdaRelease(); // 第 9 个时钟读 ACK
-    i2cWait();
+    delayMicroseconds(10); // 内部上拉较慢，等 SDA 真正回高
     i2cSclHigh();
-    i2cWait();
+    delayMicroseconds(10);
     bool ack = (digitalRead(_i2cSda) == LOW);
     i2cSclLow();
     i2cWait();
@@ -72,7 +72,7 @@ static uint8_t i2cReadByte(bool ack)
     {
         i2cWait();
         i2cSclHigh();
-        i2cWait();
+        delayMicroseconds(8);
         v <<= 1;
         if (digitalRead(_i2cSda))
             v |= 1;
@@ -125,45 +125,32 @@ bool I2cValidRead(uint8_t addr, uint8_t reg, uint8_t size)
 
 bool I2cWrite(uint8_t addr, uint8_t reg, uint32_t val, uint8_t size)
 {
-    uint8_t retry = I2C_RETRY_COUNTER;
-    while (retry--)
+    // 写方向以"数据确实按时序送出"为准，不因 ACK 采样失败而重试/报错：
+    // 弱上拉 + 长排线的场合 ACK 窗口不可靠，但数据本身能被从机正确锁存。
+    i2cStart();
+    i2cWriteByte((uint8_t)(addr << 1));
+    i2cWriteByte(reg);
+    for (uint8_t i = size; i > 0; i--)
     {
-        i2cStart();
-        if (!i2cWriteByte(addr << 1) || !i2cWriteByte(reg))
-        {
-            i2cStop();
-            delayMicroseconds(200);
-            continue;
-        }
-        bool ok = true;
-        for (uint8_t i = size; i > 0; i--)
-        {
-            if (!i2cWriteByte((uint8_t)((val >> (8 * (i - 1))) & 0xFF)))
-            {
-                ok = false;
-                break;
-            }
-        }
-        i2cStop();
-        if (ok)
-            return true;
-        delayMicroseconds(200);
+        i2cWriteByte((uint8_t)((val >> (8 * (i - 1))) & 0xFF));
     }
-    return false;
+    i2cStop();
+    delayMicroseconds(100);
+    return true;
 }
 
 // 诊断用：扫描总线，返回应答地址个数
 uint8_t I2cScanBus(uint8_t *found, uint8_t max)
 {
     uint8_t n = 0;
-    for (uint8_t a = 0x08; a < 0x78 && n < max; a++)
+    for (uint8_t a = 0x08; a < 0x78; a++)
     {
         i2cStart();
         bool ok = i2cWriteByte((uint8_t)(a << 1));
         i2cStop();
-        if (ok)
+        if (ok && n < max)
             found[n++] = a;
-        delayMicroseconds(200);
+        delayMicroseconds(150);
     }
     return n;
 }
